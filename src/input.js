@@ -3,6 +3,7 @@ import { Direction } from './config.js';
 import { spawnStaticHazard } from './hazards.js';
 import { spawnBoosterPickup } from './boosters.js';
 import { initTouchInput } from './touchInput.js';
+import { DEV } from './gameConfig.js';
 
 const keyMap = new Map([
   ['ArrowUp', Direction.Up],
@@ -47,7 +48,7 @@ export function initInput(onStartGame, onTogglePause) {
     }
 
     // Testing hotkey: H to spawn hazard (only during gameplay)
-    if (e.code === 'KeyH' && state.gameState === 'playing') {
+    if (DEV.enableGameplayHotkeys && e.code === 'KeyH' && state.gameState === 'playing') {
       spawnStaticHazard();
       e.preventDefault();
       return;
@@ -55,7 +56,7 @@ export function initInput(onStartGame, onTogglePause) {
 
     // Testing hotkeys: Number keys 1-6 to spawn booster pickups (only during gameplay)
     // These are for rapid testing of booster mechanics
-    if (state.gameState === 'playing') {
+    if (DEV.enableGameplayHotkeys && state.gameState === 'playing') {
       switch(e.code) {
         case 'Digit1': // Coin Shower booster pickup
           spawnBoosterPickup('coinShower');

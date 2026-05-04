@@ -1,13 +1,17 @@
 import { state } from './state.js';
 import { COLUMNS, ROWS, Direction, CELL_SIZE } from './config.js';
-import { INTRO_ANIMATION } from './gameConfig.js';
+import { INTRO_ANIMATION, calculateDeathReward } from './gameConfig.js';
 import { spawnFood } from './food.js';
 import { canvas } from './canvas.js';
 import { resetDifficulty } from './difficulty.js';
 import { resetFlow } from './flow.js';
-import { updateStats } from './ui.js';
 import { resetHazards } from './hazards.js';
 import { resetBoosters } from './boosters.js';
+import {
+  emitGameOverRequested,
+  emitStageTitleVisibilityChanged,
+  emitStatsChanged,
+} from './gameEvents.js';
 
 export function stepIntroAnimation(dt) {
     if (!state.introAnimation) return;
@@ -72,7 +76,9 @@ function resetSnake() {
 export function resetGame() {
   state.score = 0;
   state.foodCollected = 0;
+  state.foodCollectedTotal = 0;
   state.particles = [];
+  state.fragments = [];
   state.foodSparkTimer = 0;
   state.deathTimer = 0;
   state.mouthOpenTimer = 0;
@@ -91,6 +97,7 @@ export function resetGame() {
   state.moveProgress = 0;
 
   spawnFood();
+  emitStatsChanged();
 }
 
 export function startGame() {
@@ -104,7 +111,7 @@ export function startGame() {
   state.snake = []; // Clear main snake
 
   // Update HUD immediately to show score=0, food=0 from game start
-  updateStats();
+  emitStatsChanged();
 
   // --- Setup Intro Animation ---
   state.gameState = 'intro';
@@ -136,9 +143,7 @@ export function startGame() {
   };
   
   state.lastTickAt = performance.now();
-  // Hide the stage title during gameplay
-  const titleEl = document.querySelector('.stage-title');
-  if (titleEl) titleEl.classList.add('hidden');
+  emitStageTitleVisibilityChanged(false);
 }
 
 export function togglePause() {
@@ -151,25 +156,20 @@ export function togglePause() {
 }
 
 export function finalizeGameOver() {
-  const currencyEarned = Math.floor(state.score / 10);
+  const currencyEarned = calculateDeathReward(state.score);
   const newHighScore = state.score > state.highScore;
 
   state.gameState = 'gameover';
-  // Show the stage title again
-  const titleEl = document.querySelector('.stage-title');
-  if (titleEl) titleEl.classList.remove('hidden');
+  emitStageTitleVisibilityChanged(true);
 
   const title = newHighScore ? 'NEW HIGH SCORE!' : 'GAME OVER';
 
-  // Dispatch with detailed stats
-  document.dispatchEvent(new CustomEvent('showGameOver', {
-    detail: {
+  emitGameOverRequested({
       title,
       score: state.score,
       foodEaten: state.foodCollected,
       coinsEarned: currencyEarned,
       highScore: state.highScore,
       isNewHighScore: newHighScore
-    }
-  }));
+  });
 }

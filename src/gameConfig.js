@@ -178,6 +178,7 @@ export const PERSISTENCE = {
 export const DEV = {
     // Debug mode
     debugMode: false,
+    enableGameplayHotkeys: false,
 
     // Cheats (only active when debugMode = true)
     startWithAllSkins: false,

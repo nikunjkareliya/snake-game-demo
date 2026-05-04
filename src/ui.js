@@ -1,23 +1,46 @@
 // Regenerating file to force cache refresh.
 import { state } from './state.js';
-import { SKINS, getSkinById, DEFAULT_SKIN_ID } from './config.js';
-import { setStoredJSON, setStoredValue, formatNumber } from './utils.js';
+import { SKINS, getSkinById } from './config.js';
+import { formatNumber } from './utils.js';
 import { canvas } from './canvas.js';
-import { UI_FOCUS_DELAY, DEBUG } from './config.js';
-import { UI_ANIMATIONS, GAMEPLAY, VISUAL } from './gameConfig.js';
+import { UI_FOCUS_DELAY } from './config.js';
+import { UI_ANIMATIONS, VISUAL } from './gameConfig.js';
 import { triggerCoinFlyAnimation } from './coinAnimation.js';
+import { initHUDUI, updateStats } from './hudUI.js';
+import {
+    showSettingsModal as showSettingsModalImpl,
+    hideSettingsModal as hideSettingsModalImpl,
+} from './settingsModal.js';
+import {
+    emitStatsChanged,
+    onGameOverRequested,
+    onStageTitleVisibilityChanged,
+} from './gameEvents.js';
+import {
+    saveCurrency,
+    saveOwnedSkins,
+    saveSelectedSkin,
+} from './persistence.js';
 
 export const overlay = document.getElementById('overlay');
-export const scoreEl = document.getElementById('score');
-export const highScoreEl = document.getElementById('highScore');
-export const hudCurrencyEl = document.getElementById('hudCurrency');
-export const foodCollectedEl = document.getElementById('foodCollected');
 
 // lobby overlay no longer renders standalone high-score/currency stat boxes above the title
 // (these are displayed in the persistent stage HUD). Keep variables removed to avoid unused warnings.
 let currentStartGame, currentHideOverlay;
-let lastCurrency = 0;
 let _titleNoiseTimer = null;
+
+initHUDUI();
+
+function setStageTitleVisibility(isVisible) {
+    const titleEl = document.querySelector('.stage-title');
+    if (!titleEl) return;
+
+    titleEl.classList.toggle('hidden', !isVisible);
+}
+
+onStageTitleVisibilityChanged((event) => {
+    setStageTitleVisibility(Boolean(event.detail?.isVisible));
+});
 
 /**
  * Show a generic overlay with a title, subtitle and a primary button.
@@ -218,41 +241,6 @@ function attachLobbyListeners(startGame, hideOverlay) {
 }
 
 /**
- * Update HUD and lobby stats from `state`.
- * Left corner: Always shows COINS
- * Right corner: SCORE + FOOD (visible only during gameplay)
- * @returns {void}
- */
-export function updateStats() {
-    // Update coins (left corner, always visible)
-    if (hudCurrencyEl) {
-        const formatted = formatNumber(state.currency);
-        if (state.currency !== lastCurrency) {
-            hudCurrencyEl.textContent = formatted;
-            // Add pop animation
-            hudCurrencyEl.parentElement?.classList.add('coin-pop');
-            setTimeout(() => {
-                hudCurrencyEl.parentElement?.classList.remove('coin-pop');
-            }, 400);
-            lastCurrency = state.currency;
-        } else {
-            hudCurrencyEl.textContent = formatted;
-        }
-    }
-
-    // Update score (right corner, visible during gameplay only)
-    const hudScoreEl = document.getElementById('hudScore');
-    if (hudScoreEl) {
-        hudScoreEl.textContent = formatNumber(state.score);
-    }
-
-    // Update food collected counter (right corner, visible during gameplay only)
-    if (foodCollectedEl) {
-        foodCollectedEl.textContent = state.foodCollected || 0;
-    }
-}
-
-/**
  * Hide the overlay and restore focus to the canvas.
  * @returns {void}
  */
@@ -321,7 +309,7 @@ function buildGameOverHTML(detail) {
 }
 
 // Listen for game over events
-document.addEventListener('showGameOver', (e) => {
+onGameOverRequested((e) => {
     overlay.classList.add('visible');
     overlay.innerHTML = buildGameOverHTML(e.detail);
 
@@ -588,8 +576,9 @@ function tryBuySkin(id, startGame, hideOverlayCb, options = {}) {
     }
     owned.add(id);
     state.ownedSkins = Array.from(owned);
-    setStoredValue('neonSnakeCurrency', state.currency);
-    setStoredJSON('neonSnakeOwnedSkins', state.ownedSkins);
+    saveCurrency(state.currency);
+    saveOwnedSkins(state.ownedSkins);
+    emitStatsChanged();
 
     // Announce purchase success
     const ariaLive = document.getElementById('ariaLive');
@@ -628,7 +617,7 @@ function equipSkin(id, startGame, hideOverlayCb, options = {}) {
     // Equip the skin
     state.selectedSkinId = id;
     state.currentSkin = skin; // Store full skin object for advanced rendering
-    setStoredJSON('neonSnakeSelectedSkin', id);
+    saveSelectedSkin(id);
 
     // Update UI unless silent mode - update both old and new equipped skins
     if (!options.silent) {
@@ -689,6 +678,8 @@ function createSettingsModalIfNeeded() {
 }
 
 export function showSettingsModal() {
+        showSettingsModalImpl();
+        return;
         createSettingsModalIfNeeded();
         lastFocusedEl = document.activeElement;
 
@@ -773,6 +764,8 @@ export function showSettingsModal() {
 }
 
 export function hideSettingsModal() {
+        hideSettingsModalImpl();
+        return;
         if (!settingsBackdrop) return;
         settingsBackdrop.classList.remove('show');
         settingsBackdrop.setAttribute('aria-hidden', 'true');

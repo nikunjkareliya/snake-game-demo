@@ -1,56 +1,18 @@
-import { Direction, COLOR_A, COLOR_B, DEFAULT_SKIN_ID, SKINS, getSkinById, BLINK_INTERVAL_MIN, BLINK_INTERVAL_MAX } from './config.js';
-import { TESTING } from './gameConfig.js';
-import { getStoredNumber, getStoredJSON, setStoredJSON } from './utils.js';
+import { Direction, COLOR_A, COLOR_B, DEFAULT_SKIN_ID, getSkinById, BLINK_INTERVAL_MIN, BLINK_INTERVAL_MAX } from './config.js';
+import { loadPersistentState } from './persistence.js';
 
-// Get all skin IDs that are free (price: 0)
-const allFreeSkinIds = SKINS.filter(skin => skin.price === 0).map(skin => skin.id);
-
-// Get stored owned skins (default to empty array to force fresh start)
-const storedOwned = getStoredJSON('neonSnakeOwnedSkins', []);
-
-// Validate stored skins: only keep skins that still exist and are either free or were legitimately purchased
-const validStoredSkins = storedOwned.filter(id => {
-    const skin = SKINS.find(s => s.id === id);
-    return skin && (skin.price === 0 || storedOwned.includes(id));
-});
-
-// Merge valid stored skins with current free skins
-const mergedOwnedSkins = Array.from(new Set([...validStoredSkins, ...allFreeSkinIds]));
-
-// If TESTING.unlockAllSkins is enabled, treat all SKINS as owned at runtime
-// for QA/visual tests. Do NOT persist this change to localStorage so we
-// don't accidentally modify user data while testing. Otherwise, persist
-// the merged owned skins list as normal.
-let runtimeOwnedSkins;
-if (TESTING && TESTING.unlockAllSkins) {
-    runtimeOwnedSkins = SKINS.map(s => s.id);
-    // Intentionally do not call setStoredJSON here
-} else {
-    runtimeOwnedSkins = mergedOwnedSkins;
-    // Store the updated owned skins list
-    setStoredJSON('neonSnakeOwnedSkins', mergedOwnedSkins);
-}
-
-const storedSelected = getStoredJSON('neonSnakeSelectedSkin', DEFAULT_SKIN_ID);
-const initialSkin = getSkinById(storedSelected);
-
-// Settings (persisted)
-const storedSettings = getStoredJSON('neonSnakeSettings', {
-    soundOn: true,
-    musicOn: true,
-    speedMs: 120,
-});
+const persistedState = loadPersistentState();
+const initialSkin = getSkinById(persistedState.selectedSkinId);
 
 export const state = {
     gameState: 'init', // init | intro | playing | paused | dying | gameover
     introAnimation: null, // null or { progress: number, snake: [...] }
     score: 0,
     foodCollected: 0, // Track food eaten in current game
-    highScore: getStoredNumber('neonSnakeHighScore', '0'),
-    currency: getStoredNumber('neonSnakeCurrency', '0'),
-    // Skins - all free skins are automatically owned (or all skins when TESTING.unlockAllSkins)
-    ownedSkins: runtimeOwnedSkins,
-    selectedSkinId: initialSkin?.id || DEFAULT_SKIN_ID,
+    highScore: persistedState.highScore,
+    currency: persistedState.currency,
+    ownedSkins: persistedState.ownedSkins,
+    selectedSkinId: initialSkin?.id || persistedState.selectedSkinId || DEFAULT_SKIN_ID,
     currentSkin: initialSkin || { head: COLOR_B, tail: COLOR_A },
     snake: [],
     prevSnake: [], // Previous snake positions for interpolation
@@ -59,8 +21,8 @@ export const state = {
     nextDirection: Direction.Right,
     food: { x: 10, y: 10 },
     // Settings
-    settings: storedSettings,
-    speedMs: storedSettings?.speedMs ?? 120, // lower is faster
+    settings: persistedState.settings,
+    speedMs: persistedState.settings?.speedMs ?? 120, // lower is faster
     lastTickAt: 0,
     lastFrameAt: 0,
     elapsedSec: 0,

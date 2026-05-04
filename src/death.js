@@ -1,9 +1,9 @@
 import { state } from './state.js';
-import { CELL_SIZE, PARTICLE_COUNT_DEATH, PARTICLE_SPEED_DEATH_MIN, PARTICLE_SPEED_DEATH_MAX } from './config.js';
+import { CELL_SIZE, DEATH_ANIMATION_DURATION, HIT_SHAKE_DURATION } from './config.js';
 import { calculateDeathReward } from './gameConfig.js';
-import { createBurst } from './particles.js';
 import { getSkinParticlePalette } from './skinPalette.js';
-import { setStoredValue } from './utils.js';
+import { emitStatsChanged } from './gameEvents.js';
+import { saveCurrency, saveHighScore } from './persistence.js';
 
 /**
  * Create particle effects for each snake segment and clear the snake.
@@ -58,20 +58,21 @@ export function createSnakeDeathEffect() {
  */
 export function startDeathSequence() {
   state.gameState = 'dying';
-  state.deathTimer = 1.0;
-  state.hitShakeTimer = 0.5;
+  state.deathTimer = DEATH_ANIMATION_DURATION;
+  state.hitShakeTimer = HIT_SHAKE_DURATION;
 
   // Calculate currency earned using ECONOMY settings
   const currencyEarned = calculateDeathReward(state.score);
   state.currency += currencyEarned;
-  setStoredValue('neonSnakeCurrency', state.currency);
+  saveCurrency(state.currency);
   
   // Update high score if needed
   const newHighScore = state.score > state.highScore;
   if (newHighScore) {
     state.highScore = state.score;
-    setStoredValue('neonSnakeHighScore', state.highScore);
+    saveHighScore(state.highScore);
   }
   
   createSnakeDeathEffect();
+  emitStatsChanged();
 }

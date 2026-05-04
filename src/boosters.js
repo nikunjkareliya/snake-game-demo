@@ -11,7 +11,14 @@ import { BOOSTERS } from './gameConfig.js';
 import { showNotification } from './notifications.js';
 import { COLUMNS, ROWS, CELL_SIZE } from './config.js';
 import { randomInt } from './utils.js';
-import { setStoredValue } from './utils.js';
+import {
+  findEmptyCells,
+  getBoosterFootprint,
+  isCellOccupied,
+  isPositionInBooster,
+} from './boardRules.js';
+import { emitStatsChanged } from './gameEvents.js';
+import { saveCurrency } from './persistence.js';
 
 /**
  * Activate Coin Shower effect
@@ -79,14 +86,8 @@ export function updateCoinShower(dt) {
       const gridX = Math.max(0, Math.min(COLUMNS - 1, settledX));
       const gridY = Math.max(0, Math.min(ROWS - 1, settledY));
 
-      // Verify grid cell is valid (not on snake, food, hazard, etc)
-      const occupied = state.snake.some(seg => seg.x === gridX && seg.y === gridY);
-      const onFood = state.food.x === gridX && state.food.y === gridY;
-      const onHazard = state.hazards.some(h => h.x === gridX && h.y === gridY);
-      const onBooster = state.boosters.some(b => b.x === gridX && b.y === gridY);
-
-      // Only add coin if cell is empty
-      if (!occupied && !onFood && !onHazard && !onBooster) {
+      const settledCell = { x: gridX, y: gridY };
+      if (!isCellOccupied(state, settledCell)) {
         state.coinShower.coins.push({
           x: gridX,
           y: gridY,
@@ -109,50 +110,6 @@ export function updateCoinShower(dt) {
       state.coinShower.coins.splice(i, 1);
     }
   }
-}
-
-/**
- * Spawn a single coin at a random safe location
- * @private
- * @returns {void}
- */
-function spawnShowerCoin() {
-  const emptyCells = [];
-
-  // Build list of valid empty cells
-  for (let x = 0; x < COLUMNS; x++) {
-    for (let y = 0; y < ROWS; y++) {
-      // Skip HUD area
-      if (y < 3) continue;
-
-      // Skip if occupied by snake
-      const occupied = state.snake.some(seg => seg.x === x && seg.y === y);
-      if (occupied) continue;
-
-      // Skip if on food
-      if (state.food.x === x && state.food.y === y) continue;
-
-      // Skip if on hazard
-      const onHazard = state.hazards.some(h => h.x === x && h.y === y);
-      if (onHazard) continue;
-
-      // Skip if on booster
-      const onBooster = state.boosters.some(b => b.x === x && b.y === y);
-      if (onBooster) continue;
-
-      emptyCells.push({ x, y });
-    }
-  }
-
-  if (emptyCells.length === 0) return;
-
-  const choice = emptyCells[randomInt(0, emptyCells.length - 1)];
-  state.coinShower.coins.push({
-    x: choice.x,
-    y: choice.y,
-    age: 0,
-    life: BOOSTERS.coinShower.coinLifetime,
-  });
 }
 
 /**
@@ -209,10 +166,11 @@ export function collectShowerCoin(x, y) {
     if (coin.x === x && coin.y === y) {
       // Award currency
       state.currency += BOOSTERS.coinShower.coinValue;
-      setStoredValue('neonSnakeCurrency', state.currency);
+      saveCurrency(state.currency);
 
       // Remove coin
       state.coinShower.coins.splice(i, 1);
+      emitStatsChanged();
       console.log(`[Boosters] Collected coin! Currency: ${state.currency}`);
       return true;
     }
@@ -231,6 +189,7 @@ function deactivateCoinShower() {
   state.coinShower.spawnTimer = 0;
   // Clear remaining coins
   state.coinShower.coins = [];
+  state.coinShower.flyingCoins = [];
   console.log('[Boosters] Coin Shower deactivated');
 }
 
@@ -240,57 +199,22 @@ function deactivateCoinShower() {
  * @returns {void}
  */
 export function spawnBoosterPickup(type = 'neonAfterimage') {
-  const emptyCells = [];
-  const isShrinkRay = type === 'shrinkRay';
-  const boosterWidth = isShrinkRay ? 2 : 1;
-  const boosterHeight = isShrinkRay ? 2 : 1;
-
-  // Build list of valid empty cells
-  for (let x = 0; x < COLUMNS; x++) {
-    for (let y = 0; y < ROWS; y++) {
-      // Skip HUD area (top 3 rows)
-      if (y < 3) continue;
-
-      // For 2x2 boosters, ensure space at right and bottom edges
-      if (isShrinkRay) {
-        if (x >= COLUMNS - 1 || y >= ROWS - 1) continue;
+  const footprint = getBoosterFootprint({ type });
+  const boosterWidth = footprint.width;
+  const boosterHeight = footprint.height;
+  const emptyCells = findEmptyCells(state, {
+    width: boosterWidth,
+    height: boosterHeight,
+    predicate: (_, origin) => {
+      if (state.snake.length === 0) {
+        return isFarEnoughFromTargets(origin);
       }
 
-      // Skip if too close to snake head
-      if (state.snake.length > 0) {
-        const head = state.snake[0];
-        const dist = Math.abs(head.x - x) + Math.abs(head.y - y);
-        if (dist < BOOSTERS.spawnSafeRadius) continue;
-      }
-
-      // Check if booster area is clear
-      let areaOccupied = false;
-      for (let bx = x; bx < x + boosterWidth; bx++) {
-        for (let by = y; by < y + boosterHeight; by++) {
-          // Skip if occupied by snake
-          if (state.snake.some(seg => seg.x === bx && seg.y === by)) {
-            areaOccupied = true;
-            break;
-          }
-          // Skip if on food
-          if (state.food.x === bx && state.food.y === by) {
-            areaOccupied = true;
-            break;
-          }
-          // Skip if on hazard
-          if (state.hazards.some(h => h.x === bx && h.y === by)) {
-            areaOccupied = true;
-            break;
-          }
-        }
-        if (areaOccupied) break;
-      }
-
-      if (!areaOccupied) {
-        emptyCells.push({ x, y });
-      }
-    }
-  }
+      const head = state.snake[0];
+      const dist = Math.abs(head.x - origin.x) + Math.abs(head.y - origin.y);
+      return dist >= BOOSTERS.spawnSafeRadius && isFarEnoughFromTargets(origin);
+    },
+  });
 
   // No valid spawn location available
   if (emptyCells.length === 0) {
@@ -329,6 +253,22 @@ export function updateBoosters(dt) {
       state.boosters.splice(i, 1);
     }
   }
+}
+
+export function findBoosterAtPosition(position) {
+  return state.boosters.find((booster) => isPositionInBooster(position, booster)) ?? null;
+}
+
+function isFarEnoughFromTargets(origin) {
+  const distToFood = Math.abs(origin.x - state.food.x) + Math.abs(origin.y - state.food.y);
+  if (distToFood < BOOSTERS.minDistanceFromFood) {
+    return false;
+  }
+
+  return state.hazards.every((hazard) => {
+    const distToHazard = Math.abs(origin.x - hazard.x) + Math.abs(origin.y - hazard.y);
+    return distToHazard >= BOOSTERS.minDistanceFromHazards;
+  });
 }
 
 /**

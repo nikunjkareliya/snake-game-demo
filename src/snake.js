@@ -1,15 +1,16 @@
 import { state } from './state.js';
-import { Direction, COLUMNS, ROWS, CELL_SIZE, PARTICLE_COUNT_EAT, PARTICLE_SPEED_EAT_MIN, PARTICLE_SPEED_EAT_MAX, MOTION_TRAIL_INTERVAL, MOTION_TRAIL_PARTICLE_LIFE, MOTION_TRAIL_PARTICLE_SIZE, GROW_ANIMATION_DURATION, PARTICLE_COUNT_DEATH, PARTICLE_SPEED_DEATH_MIN, PARTICLE_SPEED_DEATH_MAX } from './config.js';
+import { Direction, COLUMNS, ROWS, CELL_SIZE, PARTICLE_COUNT_EAT, PARTICLE_SPEED_EAT_MIN, PARTICLE_SPEED_EAT_MAX, MOTION_TRAIL_INTERVAL, MOTION_TRAIL_PARTICLE_LIFE, MOTION_TRAIL_PARTICLE_SIZE, GROW_ANIMATION_DURATION, MOUTH_ANIM_DURATION } from './config.js';
 import { ECONOMY, HAZARDS, MOBILE_PERFORMANCE, VISUAL } from './gameConfig.js';
 import { startDeathSequence } from './death.js';
 import { spawnFood } from './food.js';
 import { createBurst, addParticle } from './particles.js';
-import { updateStats } from './ui.js';
-import { setStoredValue } from './utils.js';
 import { updateDifficultySnapshot } from './difficulty.js';
 import { onFoodEaten, getCurrentFlowMultiplier } from './flow.js';
 import { checkHazardCollision } from './hazards.js';
-import { explodeBasket, collectShowerCoin, activateShrinkRay } from './boosters.js';
+import { explodeBasket, collectShowerCoin, activateShrinkRay, findBoosterAtPosition } from './boosters.js';
+import { emitStatsChanged } from './gameEvents.js';
+import { saveCurrency } from './persistence.js';
+import { isSameCell, willSnakeCollideWithSelf } from './boardRules.js';
 
 export function stepSnake() {
   // Apply direction change immediately (before position calculation)
@@ -23,6 +24,10 @@ export function stepSnake() {
   if (state.direction === Direction.Left) next.x -= 1;
   if (state.direction === Direction.Right) next.x += 1;
 
+  const foodWillBeEaten = isSameCell(next, state.food);
+  const collidingBooster = findBoosterAtPosition(next);
+  const willKeepTail = foodWillBeEaten || Boolean(collidingBooster);
+
   // Check wall collision
   if (next.x < 0 || next.x >= COLUMNS || next.y < 0 || next.y >= ROWS) {
     startDeathSequence();
@@ -30,7 +35,7 @@ export function stepSnake() {
   }
 
   // Check self collision
-  if (state.snake.some(seg => seg.x === next.x && seg.y === next.y)) {
+  if (willSnakeCollideWithSelf(state.snake, next, { willGrow: willKeepTail })) {
     startDeathSequence();
     return;
   }
@@ -48,7 +53,7 @@ export function stepSnake() {
   state.snake.unshift(next);
 
   // Check food collision
-  if (next.x === state.food.x && next.y === state.food.y) {
+  if (foodWillBeEaten) {
     // Update progression tracking
     state.foodCollectedTotal++;
     state.foodCollected = state.foodCollectedTotal;  // Keep foodCollected in sync
@@ -67,10 +72,9 @@ export function stepSnake() {
 
     // Award currency for eating food
     state.currency += ECONOMY.coinPerFood;
-    setStoredValue('neonSnakeCurrency', state.currency);
+    saveCurrency(state.currency);
 
-    // Update HUD to show new currency
-    updateStats();
+    emitStatsChanged();
     spawnFood();
     createEatEffect(next);
     // Start grow animation
@@ -78,48 +82,32 @@ export function stepSnake() {
   } else {
     // Check booster collision (only if not eating food)
     let boosterCollected = false;
-    for (let i = state.boosters.length - 1; i >= 0; i--) {
-      const booster = state.boosters[i];
+    if (collidingBooster) {
+      if (collidingBooster.type === 'coinShower') {
+        explodeBasket(collidingBooster.x, collidingBooster.y);
+      } else if (collidingBooster.type === 'shrinkRay') {
+        activateShrinkRay();
+      }
+      // TODO: Add handlers for other booster types (gravityWell, etc.)
 
-      // Check if booster was hit (handles 2x2 boosters like shrinkRay)
-      let boosterHit = false;
-      if (booster.type === 'shrinkRay') {
-        // Shrink ray occupies 2x2 grid cells
-        boosterHit = (
-          (next.x === booster.x || next.x === booster.x + 1) &&
-          (next.y === booster.y || next.y === booster.y + 1)
-        );
-      } else {
-        // Other boosters use single cell
-        boosterHit = (next.x === booster.x && next.y === booster.y);
+      createEatEffect(next);
+
+      const boosterIndex = state.boosters.findIndex(
+        (booster) => booster.id === collidingBooster.id,
+      );
+      if (boosterIndex !== -1) {
+        state.boosters.splice(boosterIndex, 1);
       }
 
-      if (boosterHit) {
-        // Activate booster effect based on type
-        if (booster.type === 'coinShower') {
-          explodeBasket(booster.x, booster.y);
-        } else if (booster.type === 'shrinkRay') {
-          activateShrinkRay();
-        }
-        // TODO: Add handlers for other booster types (gravityWell, etc.)
-
-        // Create collection effect
-        createEatEffect(next);
-
-        // Remove pickup from grid
-        state.boosters.splice(i, 1);
-        boosterCollected = true;
-        console.log(`[Snake] Collected booster: ${booster.type}`);
-        break;
-      }
+      boosterCollected = true;
+      console.log(`[Snake] Collected booster: ${collidingBooster.type}`);
     }
 
     // Check shower coin collision (if coin shower is active)
     if (state.coinShower.active) {
       const coinCollected = collectShowerCoin(next.x, next.y);
       if (coinCollected) {
-        // Create particle effect at coin location
-        createBurst(next.x * CELL_SIZE + CELL_SIZE / 2, next.y * CELL_SIZE + CELL_SIZE / 2, 3, '#ffff00');
+        createCoinCollectionEffect(next);
       }
     }
 
@@ -211,16 +199,25 @@ export function createEatEffect(pos) {
   const centerY = pos.y * CELL_SIZE + CELL_SIZE / 2;
   
   // Create main particle burst with varied sizes and speeds
-  createBurst(centerX, centerY, PARTICLE_COUNT_EAT, PARTICLE_SPEED_EAT_MIN, PARTICLE_SPEED_EAT_MAX, {
+  createBurst({
+    x: centerX,
+    y: centerY,
+    count: PARTICLE_COUNT_EAT,
+    speedMin: PARTICLE_SPEED_EAT_MIN,
+    speedMax: PARTICLE_SPEED_EAT_MAX,
     life: 0.6 + Math.random() * 0.4,
     size: 3 + Math.random() * 3,
   });
   
   // Add a bright flash ring effect
   for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2;
     const speed = PARTICLE_SPEED_EAT_MAX * 1.5;
-    createBurst(centerX, centerY, 1, speed, speed, {
+    createBurst({
+      x: centerX,
+      y: centerY,
+      count: 1,
+      speedMin: speed,
+      speedMax: speed,
       life: 0.3,
       size: 5,
       color: '#ffffff',
@@ -230,7 +227,35 @@ export function createEatEffect(pos) {
   
   // Trigger mouth open animation
   state.mouthOpenTimer = state.mouthOpenTimer || 0;
-  state.mouthOpenTimer = Math.max(state.mouthOpenTimer, 0.45); // MOUTH_ANIM_DURATION from config
+  state.mouthOpenTimer = Math.max(state.mouthOpenTimer, MOUTH_ANIM_DURATION);
+}
+
+function createCoinCollectionEffect(pos) {
+  const centerX = pos.x * CELL_SIZE + CELL_SIZE / 2;
+  const centerY = pos.y * CELL_SIZE + CELL_SIZE / 2;
+
+  createBurst({
+    x: centerX,
+    y: centerY,
+    count: 6,
+    speedMin: 80,
+    speedMax: 140,
+    life: 0.25,
+    color: '#ffff00',
+    size: 3,
+  });
+
+  createBurst({
+    x: centerX,
+    y: centerY,
+    count: 2,
+    speedMin: 120,
+    speedMax: 120,
+    life: 0.18,
+    color: '#ffffff',
+    shape: 'circle',
+    size: 4,
+  });
 }
 
 // Death effect is provided by the death module / particles system.

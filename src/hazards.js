@@ -9,6 +9,7 @@ import { state } from './state.js';
 import { COLUMNS, ROWS, CELL_SIZE } from './config.js';
 import { HAZARDS, TIER_SCRIPT } from './gameConfig.js';
 import { createBurst } from './particles.js';
+import { findEmptyCells } from './boardRules.js';
 
 /**
  * Spawn a static hazard at a safe position
@@ -30,33 +31,15 @@ export function spawnStaticHazard() {
         return;
     }
 
-    const emptyCells = [];
+    const emptyCells = findEmptyCells(state, {
+        predicate: (cell) => {
+            const distToHead = Math.abs(cell.x - head.x) + Math.abs(cell.y - head.y);
+            if (distToHead < safeRadius) return false;
 
-    // Find all valid empty cells
-    for (let x = 0; x < COLUMNS; x++) {
-        for (let y = 0; y < ROWS; y++) {
-            // Check not occupied by snake
-            const onSnake = state.snake.some(seg => seg.x === x && seg.y === y);
-            if (onSnake) continue;
-
-            // Check not occupied by food
-            if (state.food.x === x && state.food.y === y) continue;
-
-            // Check not too close to head (Manhattan distance)
-            const distToHead = Math.abs(x - head.x) + Math.abs(y - head.y);
-            if (distToHead < safeRadius) continue;
-
-            // Check not too close to food
-            const distToFood = Math.abs(x - state.food.x) + Math.abs(y - state.food.y);
-            if (distToFood < HAZARDS.minDistanceFromFood) continue;
-
-            // Check not occupied by other hazards
-            const onHazard = state.hazards.some(h => h.x === x && h.y === y);
-            if (onHazard) continue;
-
-            emptyCells.push({ x, y });
+            const distToFood = Math.abs(cell.x - state.food.x) + Math.abs(cell.y - state.food.y);
+            return distToFood >= HAZARDS.minDistanceFromFood;
         }
-    }
+    });
 
     if (emptyCells.length === 0) {
         console.warn('[Hazards] No safe spawn positions available');
@@ -83,11 +66,12 @@ export function spawnStaticHazard() {
     const cx = pos.x * CELL_SIZE + CELL_SIZE / 2;
     const cy = pos.y * CELL_SIZE + CELL_SIZE / 2;
     createBurst(
-        cx, cy,
-        HAZARDS.spawnParticleCount,
-        HAZARDS.spawnParticleSpeedMin,
-        HAZARDS.spawnParticleSpeedMax,
         {
+            x: cx,
+            y: cy,
+            count: HAZARDS.spawnParticleCount,
+            speedMin: HAZARDS.spawnParticleSpeedMin,
+            speedMax: HAZARDS.spawnParticleSpeedMax,
             life: HAZARDS.spawnParticleLife,
             color: HAZARDS.static.glowColor,
             shape: HAZARDS.spawnParticleShape,
@@ -122,29 +106,12 @@ export function spawnPatrolOrb() {
         return;
     }
 
-    const emptyCells = [];
-
-    // Find all valid empty cells for dynamic hazards
-    for (let x = 0; x < COLUMNS; x++) {
-        for (let y = 3; y < ROWS; y++) { // Skip top 3 rows
-            // Check not occupied by snake
-            const onSnake = state.snake.some(seg => seg.x === x && seg.y === y);
-            if (onSnake) continue;
-
-            // Check not occupied by food
-            if (state.food.x === x && state.food.y === y) continue;
-
-            // Check not too close to head (larger radius for dynamic)
-            const distToHead = Math.abs(x - head.x) + Math.abs(y - head.y);
-            if (distToHead < safeRadius) continue;
-
-            // Check not occupied by other hazards
-            const onHazard = state.hazards.some(h => h.x === x && h.y === y);
-            if (onHazard) continue;
-
-            emptyCells.push({ x, y });
+    const emptyCells = findEmptyCells(state, {
+        predicate: (cell) => {
+            const distToHead = Math.abs(cell.x - head.x) + Math.abs(cell.y - head.y);
+            return distToHead >= safeRadius;
         }
-    }
+    });
 
     if (emptyCells.length === 0) {
         console.warn('[Hazards] No safe spawn positions for patrol orb');
@@ -209,11 +176,12 @@ export function spawnPatrolOrb() {
     const cx = pos.x * CELL_SIZE + CELL_SIZE / 2;
     const cy = pos.y * CELL_SIZE + CELL_SIZE / 2;
     createBurst(
-        cx, cy,
-        HAZARDS.spawnParticleCount,
-        HAZARDS.spawnParticleSpeedMin,
-        HAZARDS.spawnParticleSpeedMax,
         {
+            x: cx,
+            y: cy,
+            count: HAZARDS.spawnParticleCount,
+            speedMin: HAZARDS.spawnParticleSpeedMin,
+            speedMax: HAZARDS.spawnParticleSpeedMax,
             life: HAZARDS.spawnParticleLife,
             color: HAZARDS.patrolOrb.glowColor,
             shape: HAZARDS.spawnParticleShape,
@@ -250,11 +218,12 @@ export function updateHazards(dt) {
             const cx = hazard.x * CELL_SIZE + CELL_SIZE / 2;
             const cy = hazard.y * CELL_SIZE + CELL_SIZE / 2;
             createBurst(
-                cx, cy,
-                HAZARDS.activateParticleCount,
-                HAZARDS.activateParticleSpeedMin,
-                HAZARDS.activateParticleSpeedMax,
                 {
+                    x: cx,
+                    y: cy,
+                    count: HAZARDS.activateParticleCount,
+                    speedMin: HAZARDS.activateParticleSpeedMin,
+                    speedMax: HAZARDS.activateParticleSpeedMax,
                     life: HAZARDS.activateParticleLife,
                     color: HAZARDS.patrolOrb.color,
                     shape: HAZARDS.activateParticleShape,

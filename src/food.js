@@ -1,7 +1,8 @@
-import { COLUMNS, ROWS, CELL_SIZE, FOOD_SPARK_INTERVAL, FOOD_PARTICLE_RADIUS_RATIO } from './config.js';
+import { CELL_SIZE, FOOD_SPARK_INTERVAL, FOOD_PARTICLE_RADIUS_RATIO } from './config.js';
 import { state } from './state.js';
 import { randomInt } from './utils.js';
 import { addParticle } from './particles.js';
+import { findEmptyCells } from './boardRules.js';
 
 /**
  * Spawn food at a random empty cell on the grid.
@@ -10,24 +11,7 @@ import { addParticle } from './particles.js';
  * @returns {void}
  */
 export function spawnFood() {
-  const emptyCells = [];
-
-  for (let x = 0; x < COLUMNS; x++) {
-    for (let y = 0; y < ROWS; y++) {
-      // Skip top 3 rows (HUD area)
-      if (y < 3) continue;
-
-      // Check not occupied by snake
-      const occupied = state.snake.some(seg => seg.x === x && seg.y === y);
-      if (occupied) continue;
-
-      // Check not occupied by hazards
-      const onHazard = state.hazards.some(h => h.x === x && h.y === y);
-      if (onHazard) continue;
-
-      emptyCells.push({ x, y });
-    }
-  }
+  const emptyCells = findEmptyCells(state);
 
   if (emptyCells.length === 0) {
     console.error('spawnFood: grid is full, cannot place food');

@@ -163,4 +163,4 @@ Open Items (can decide later without blocking):
 
 ---
 
-If you want any edits, a shorter summary, or want this placed in a different path/name (for example `docs/PROTOTYPE_DESIGN.md`), tell me and I will update it.
+If you want any edits, a shorter summary, or want this placed in a different path/name (for example `Docs/Archive/Prototype/PROTOTYPE_DESIGN.md`), tell me and I will update it.

@@ -43,5 +43,11 @@ export default defineConfig({
     // Dev server settings
     open: true,
     port: 3000,
+  },
+
+  test: {
+    environment: 'jsdom',
+    clearMocks: true,
+    restoreMocks: true,
   }
 });

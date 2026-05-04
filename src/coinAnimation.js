@@ -3,6 +3,8 @@
  * Creates animated coin particles that fly from source element to HUD
  */
 
+import { emitStatsChanged } from './gameEvents.js';
+
 /**
  * Trigger coin flying animation from source element to HUD
  * @param {number} coinAmount - Number of coins earned (determines particle count)
@@ -70,8 +72,5 @@ function createCoinParticle(sourceRect, targetRect, index, total) {
  * Trigger HUD counter update with pop animation
  */
 function triggerHUDUpdate() {
-    // Import updateStats dynamically to refresh HUD with animation
-    import('./ui.js').then(({ updateStats }) => {
-        updateStats();
-    });
+    emitStatsChanged();
 }

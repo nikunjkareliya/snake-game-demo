@@ -10,6 +10,13 @@ A neon-styled Snake game for the web. Built with HTML5 Canvas, CSS, and vanilla 
 
 Open `index.html` in any modern browser, or visit the live demo above.
 
+## Documentation
+
+- Developer setup: [Docs/Build/BUILD_INSTRUCTIONS.md](Docs/Build/BUILD_INSTRUCTIONS.md)
+- Architecture overview: [Docs/Architecture/ARCHITECTURE.md](Docs/Architecture/ARCHITECTURE.md)
+- Coding rules: [Docs/Rules/CODING_RULES.md](Docs/Rules/CODING_RULES.md)
+- Full doc map: [Docs/README.md](Docs/README.md)
+
 ## 🎮 Controls
 
 - **Arrow Keys / WASD**: Move
@@ -88,7 +95,7 @@ The horizontal Flow bar (top center) shows:
 
 ### 📋 Development Roadmap Note
 
-This project has an extensive design document ([ENDLESS_SURVIVAL_DESIGN.md](ENDLESS_SURVIVAL_DESIGN.md)) outlining planned features for an Endless Survival mode.
+This project has an extensive design document ([Docs/Planning/ENDLESS_SURVIVAL_DESIGN.md](Docs/Planning/ENDLESS_SURVIVAL_DESIGN.md)) outlining planned features for an Endless Survival mode.
 
 **Current Implementation Progress: ~45-50% Complete** ⬆️ (Updated with recent survival mode features)
 

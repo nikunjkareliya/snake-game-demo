@@ -3,7 +3,6 @@ import { showLobby, hideOverlay } from './ui.js';
 import { initInput } from './input.js';
 import { startGame, togglePause, finalizeGameOver, stepIntroAnimation } from './game.js';
 import { render } from './render.js';
-import { spawnFoodAmbient } from './food.js';
 import { stepSnake, updateParticles } from './snake.js';
 import { BLINK_INTERVAL_MIN, BLINK_INTERVAL_MAX, BLINK_DURATION } from './config.js';
 import { updateFlowTimer } from './flow.js';

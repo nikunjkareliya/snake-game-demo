@@ -118,7 +118,7 @@ Config + Utils used across modules.
 
 ## How to use
 
-- Open `ARCHITECTURE.md` in VS Code or GitHub to view the Mermaid diagram.
+- Open `Docs/Architecture/ARCHITECTURE.md` in VS Code or GitHub to view the Mermaid diagram.
 - Edit `src/config.js` to tune constants; the diagram and responsibilities above will help you decide where to change behavior.
 
 ---
